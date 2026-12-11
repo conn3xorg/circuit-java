@@ -27,7 +27,7 @@ data "conn3x_host" "facts" {
     }
 
     postcondition {
-      condition     = var.java_source != "temurin" || self.os_family != "debian" || contains(keys(local.temurin_suites), self.os_version)
+      condition     = var.java_source != "temurin" || self.os_family != "debian" || (contains(["debian", "ubuntu"], self.os_id) && contains(keys(local.temurin_suites), self.os_version))
       error_message = "Adoptium has no apt suite this circuit knows for ${self.os_id} ${self.os_version} on host ${each.key}. Use java_source = \"distribution\"."
     }
   }
@@ -35,9 +35,11 @@ data "conn3x_host" "facts" {
 
 locals {
   # A host object's os stands in for the facts of a host created in the
-  # same plan, which can't be read until it exists.
+  # same plan, which can't be read until it exists. Otherwise os_family,
+  # not os_id, picks the branch, so a Debian derivative such as Linux
+  # Mint takes Debian's.
   os     = { for name, h in var.hosts : name => try(h.os, data.conn3x_host.facts[name].os_id) }
-  family = { for name, o in local.os : name => contains(["debian", "ubuntu"], o) ? "debian" : "redhat" }
+  family = { for name, h in var.hosts : name => try(contains(["debian", "ubuntu"], h.os) ? "debian" : "redhat", data.conn3x_host.facts[name].os_family) }
 
   v           = var.java_version
   kind        = var.jdk ? "jdk" : "jre"
